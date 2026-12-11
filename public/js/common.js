@@ -1,5 +1,65 @@
 /* أدوات مشتركة بين الصفحات */
 
+/* ---------- التحديث التلقائي ----------
+   كل صفحة بتسأل السيرفر "في تعديل جديد؟" كل شوية، ولو فيه أي إضافة أو حذف
+   أو طلب جديد، بترجع تجيب البيانات وتعرضها من غير ما حد يعمل ريفرش بنفسه. */
+const Live = (function () {
+  const EVERY = 7000; // كل ٧ ثواني
+  let rev = null;     // آخر نسخة شافها المتصفح ده
+  let onChange = null;
+  let timer = null;
+  let checking = false;
+
+  /* لو المستخدم بيكتب أو فاتح نافذة/سلة، منلغبطش الصفحة تحت إيده */
+  function busy() {
+    const ae = document.activeElement;
+    if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return true;
+    if (document.querySelector('.modal-veil.open')) return true;
+    if (document.querySelector('.drawer.open')) return true;
+    return false;
+  }
+
+  async function readVersion() {
+    const res = await fetch('/api/version?t=' + Date.now(), { cache: 'no-store', headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data && data.v ? data.v : null;
+  }
+
+  /* بعد أي تعديل من الصفحة نفسها: نسجّل النسخة الجديدة عشان منعملش تحديث لنفسنا */
+  async function sync() {
+    try { const v = await readVersion(); if (v) rev = v; } catch (e) { /* مش مشكلة */ }
+  }
+
+  async function check() {
+    if (checking || document.hidden || !onChange) return;
+    checking = true;
+    try {
+      const v = await readVersion();
+      if (!v) return;
+      if (rev === null) { rev = v; return; }
+      if (v === rev || busy()) return; // لو فيه كتابة شغّالة، نجرب تاني في الدورة الجاية
+      rev = v;
+      await onChange();
+    } catch (e) {
+      /* النت فصل — الدورة الجاية هتحاول تاني */
+    } finally {
+      checking = false;
+    }
+  }
+
+  function start(fn) {
+    onChange = fn;
+    check();
+    if (timer) clearInterval(timer);
+    timer = setInterval(check, EVERY);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    window.addEventListener('focus', check);
+  }
+
+  return { start, check, sync };
+})();
+
 const API = {
   token() { return localStorage.getItem('dalil_token') || ''; },
   setToken(t) { t ? localStorage.setItem('dalil_token', t) : localStorage.removeItem('dalil_token'); },
@@ -15,6 +75,7 @@ const API = {
     let data = {};
     try { data = await res.json(); } catch (e) { /* ignore */ }
     if (!res.ok) throw new Error(data.error || 'حصل خطأ، حاول تاني');
+    if (method !== 'GET') Live.sync(); // تعديل من هنا: منعملش تحديث لنفسنا
     return data;
   },
   get(url) { return this.call('GET', url); },

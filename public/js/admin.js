@@ -440,6 +440,14 @@ function bindView(m) {
 
 if (API.token()) loadDash(); else renderLogin();
 
+/* تحديث تلقائي: أي طلب جديد أو تغيير من أي حد تاني بيظهر هنا لوحده */
+Live.start(async () => {
+  if (!API.token() || !DATA) return;
+  const d = await API.get('/api/admin/overview');
+  DATA = d;
+  renderShell();
+});
+
 function complaintsView() {
   const cs = DATA.complaints || [];
   const open = cs.filter(c => (c.status || 'new') === 'new').length;

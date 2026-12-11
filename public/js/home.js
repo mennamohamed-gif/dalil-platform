@@ -145,3 +145,6 @@ loadBootstrap().catch(e => {
   document.getElementById('catGrid').innerHTML = `<div class="empty"><b>حصلت مشكلة في التحميل</b>${esc(e.message)}</div>`;
   document.getElementById('storesGrid').innerHTML = '';
 });
+
+/* أي حد يضيف أو يحذف محل/قسم، الصفحة دي بتتحدّث لوحدها */
+Live.start(() => loadBootstrap().catch(() => {}));

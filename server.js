@@ -26,6 +26,11 @@ const IMG_DIR = path.join(DATA_DIR, 'images');
 let pgPool = null;
 let saveChain = Promise.resolve();
 
+/* ---- نسخة البيانات: أي تعديل بيرفع الرقم ده، وكل الصفحات المفتوحة بتتابعه ---- */
+const BOOT_ID = crypto.randomBytes(3).toString('hex'); // بيتغير مع كل تشغيل للسيرفر
+let REV = 1; // بيتزود مع كل تعديل في البيانات
+function dataVersion() { return BOOT_ID + '.' + REV; }
+
 function connString(url) {
   try {
     const u = new URL(url);
@@ -182,7 +187,8 @@ async function loadDB() {
   }
 }
 
-function saveDB() {
+function saveDB(bump) {
+  if (bump !== false) REV++; // تعديل في البيانات => الصفحات المفتوحة تحدّث نفسها
   if (DATABASE_URL) {
     const snapshot = JSON.stringify(db);
     const run = saveChain.then(() => pg().query(
@@ -419,6 +425,11 @@ route('GET', '/api/bootstrap', (req, res) => {
   });
 });
 
+/* نسخة البيانات الحالية — الصفحات بتسأل عليها كل شوية عشان تحدّث نفسها لما يحصل أي تعديل */
+route('GET', '/api/version', (req, res) => {
+  sendJSON(res, 200, { v: dataVersion() });
+});
+
 route('GET', '/api/stores', (req, res, q) => {
   let list = db.stores.filter(s => s.status === 'active');
   if (q.cat) list = list.filter(s => s.category_id === q.cat);
@@ -517,13 +528,13 @@ route('POST', '/api/login', async (req, res) => {
   if (!user || !verifyPassword(b.password || '', user)) return fail(res, 401, 'اسم المستخدم أو كلمة السر غير صحيحة');
   const token = crypto.randomBytes(24).toString('hex');
   db.sessions[token] = { user_id: user.id, created_at: nowISO(), expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString() };
-  await saveDB();
+  await saveDB(false); // تسجيل الدخول مش تعديل في البيانات المعروضة
   sendJSON(res, 200, { token, role: user.role, name: user.name, store_id: user.store_id });
 });
 
 route('POST', '/api/logout', async (req, res) => {
   const a = authUser(req);
-  if (a) { delete db.sessions[a.token]; await saveDB(); }
+  if (a) { delete db.sessions[a.token]; await saveDB(false); }
   sendJSON(res, 200, { ok: true });
 });
 
@@ -541,7 +552,7 @@ route('POST', '/api/change-password', async (req, res) => {
   if (!b.next || String(b.next).length < 6) return fail(res, 400, 'كلمة السر الجديدة 6 أحرف على الأقل');
   const { salt, hash } = hashPassword(b.next);
   a.user.salt = salt; a.user.password_hash = hash;
-  await saveDB();
+  await saveDB(false);
   sendJSON(res, 200, { ok: true });
 });
 

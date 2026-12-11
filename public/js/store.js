@@ -282,3 +282,29 @@ function showSuccess(order) {
 }
 
 init();
+
+/* تحديث تلقائي: لو صاحب المحل أضاف/عدّل/مسح صنف أو خلّص من المخزن، الصفحة بتتحدّث لوحدها */
+async function refreshLive() {
+  if (!storeId || !STORE) return;
+  let data;
+  try {
+    data = await API.get('/api/stores/' + encodeURIComponent(storeId));
+  } catch (e) {
+    main.innerHTML = `<div class="empty">${icon('search')}<b>المحل مش متاح دلوقتي</b><a href="/" style="color:var(--purple-2)">ارجع للرئيسية</a></div>`;
+    STORE = null;
+    return;
+  }
+  if (JSON.stringify([data.store, data.products]) === JSON.stringify([STORE, PRODUCTS])) return;
+  const activeTab = document.querySelector('#tabs .tab.active');
+  const keepTab = activeTab ? activeTab.dataset.kind : null;
+  STORE = data.store;
+  PRODUCTS = data.products;
+  renderStore();
+  if (keepTab) {
+    const tab = document.querySelector('#tabs .tab[data-kind="' + keepTab + '"]');
+    if (tab) tab.click();
+  }
+  if (drawer.classList.contains('open')) openCart();
+}
+
+Live.start(refreshLive);

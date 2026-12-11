@@ -35,25 +35,28 @@ function orderCard(o) {
   </div>`;
 }
 
-async function track(code) {
+async function track(code, quiet) {
   const box = document.getElementById('results');
-  box.innerHTML = `<div class="loading"><div class="spinner"></div>بندور على طلبك...</div>`;
+  if (!quiet) box.innerHTML = `<div class="loading"><div class="spinner"></div>بندور على طلبك...</div>`;
   try {
     const { orders } = await API.get('/api/orders?code=' + encodeURIComponent(code));
-    box.innerHTML = orders.map(orderCard).join('');
+    const html = orders.map(orderCard).join('');
+    if (html !== box.innerHTML) box.innerHTML = html;
   } catch (e) {
+    if (quiet) return;
     box.innerHTML = `<div class="empty">${icon('box')}<b>مفيش طلب بالكود ده</b>${esc(e.message)}<br>الكود بيكون 8 حروف وأرقام زي 7K2M-9QX4</div>`;
   }
 }
 
-async function trackSaved() {
+async function trackSaved(quiet) {
   const codes = savedCodes();
   const box = document.getElementById('results');
   if (!codes.length) {
+    if (quiet) return;
     box.innerHTML = `<div class="empty">${icon('box')}<b>اكتب كود الطلب فوق</b>الكود بيظهر لك بعد إتمام الطلب، وبنحفظه على الجهاز ده تلقائياً</div>`;
     return;
   }
-  box.innerHTML = `<div class="loading"><div class="spinner"></div>بنجيب طلباتك المحفوظة...</div>`;
+  if (!quiet) box.innerHTML = `<div class="loading"><div class="spinner"></div>بنجيب طلباتك المحفوظة...</div>`;
   const cards = [];
   for (const c of codes.slice(0, 10)) {
     try {
@@ -61,9 +64,10 @@ async function trackSaved() {
       if (orders[0]) cards.push(orderCard(orders[0]));
     } catch (e) {}
   }
-  box.innerHTML = cards.length
+  const html = cards.length
     ? `<p class="text-muted mb-2" style="font-size:13px">طلبات محفوظة على الجهاز ده</p>` + cards.join('')
     : `<div class="empty">${icon('box')}<b>لا توجد طلبات محفوظة</b>اكتب كود الطلب فوق</div>`;
+  if (html !== box.innerHTML) box.innerHTML = html;
 }
 
 document.getElementById('trackForm').addEventListener('submit', e => {
@@ -79,3 +83,6 @@ if (pre) {
 } else {
   trackSaved();
 }
+
+/* حالة الطلب بتتحدّث لوحدها أول ما المحل يقبل أو يجهّز أو يسلّم */
+Live.start(() => (pre ? track(pre, true) : trackSaved(true)));

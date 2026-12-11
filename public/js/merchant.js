@@ -280,7 +280,7 @@ function startStream() {
     let d = null;
     try { d = JSON.parse(ev.data); } catch (e) { return; }
     if (!d || d.type !== 'order') return;
-    if (DATA && DATA.orders) DATA.orders.unshift(d.order);
+    if (DATA && DATA.orders && !DATA.orders.some(o => o.id === d.order.id)) DATA.orders.unshift(d.order);
     notifyNewOrder(d.order);
     const modalOpen = document.getElementById('modalVeil').classList.contains('open');
     if (!modalOpen) renderShell();
@@ -454,6 +454,15 @@ function bindView(m) {
 
 /* بداية */
 if (API.token()) loadDash(); else renderLogin();
+
+/* تحديث تلقائي: أي طلب جديد أو تعديل من الأدمن/العميل بيظهر هنا لوحده */
+Live.start(async () => {
+  if (!API.token() || !DATA) return;
+  const d = await API.get('/api/merchant/overview');
+  DATA = d;
+  const modalOpen = document.getElementById('modalVeil').classList.contains('open');
+  if (!modalOpen) renderShell();
+});
 
 /* ---------- الشكاوى ---------- */
 function complaintsView() {
