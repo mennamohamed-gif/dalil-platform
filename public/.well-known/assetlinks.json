@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.dalil.app",
+      "sha256_cert_fingerprints": [
+        "41:FE:2D:8D:F3:9F:E5:C3:EA:8F:DF:25:75:A7:22:A7:E8:D0:47:2B:EB:C4:BF:FF:DC:2A:DD:F4:53:90:E6:37"
+      ]
+    }
+  }
+]
