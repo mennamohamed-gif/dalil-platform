@@ -46,4 +46,20 @@
     obs.observe(main, { childList: true, subtree: true });
   }
   if (/track\.html/.test(location.pathname)) setTitle('تتبع طلبي');
+
+  /* لوحة المحل: عنوان ثابت + زرارين للصفحة العامة والخروج في شريط التطبيق */
+  if (/merchant\.html/.test(location.pathname)) {
+    setTitle('لوحة المحل');
+    const actions = bar.querySelector('.ab-actions');
+    actions.insertAdjacentHTML('afterbegin', `<button class="ab-btn ab-store" aria-label="صفحة المحل">${icon('eye')}</button>`);
+    actions.insertAdjacentHTML('afterbegin', `<button class="ab-btn ab-logout" aria-label="خروج">${icon('logout')}</button>`);
+    bar.querySelector('.ab-store').addEventListener('click', () => {
+      const a = document.querySelector('.side-nav a[href*="store.html"]');
+      if (a) location.href = a.getAttribute('href');
+    });
+    bar.querySelector('.ab-logout').addEventListener('click', () => {
+      const b = document.getElementById('logoutBtn');
+      if (b) b.click();
+    });
+  }
 })();
