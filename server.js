@@ -322,8 +322,9 @@ function notifyMerchantNewOrder(order) {
   return sendPush(
     s => s.role === 'merchant' && s.store_id === order.store_id,
     {
-      title: 'طلب جديد 🛎️',
-      body: `${order.customer && order.customer.name ? order.customer.name : 'عميل'} — ${order.code} — ${order.total} ج.م`,
+      title: order.type === 'booking' ? 'حجز جديد 📅' : 'طلب جديد 🛎️',
+      body: `${order.customer && order.customer.name ? order.customer.name : 'عميل'} — ${order.code} — ${order.total} ج.م`
+        + (order.type === 'booking' && order.appointment ? ` — ${order.appointment.date} ${order.appointment.time}` : ''),
       url: '/merchant.html',
       tag: 'order-' + order.id,
       renotify: true,
@@ -643,6 +644,22 @@ route('POST', '/api/push/subscribe', async (req, res) => {
   const i = list.findIndex(x => x.endpoint === clean.endpoint);
   if (i >= 0) list[i] = clean; else list.push(clean);
   await saveDB(false);
+  /* العميل بيفعّل الإشعارات بعد ما يخلص الطلب، فبنبعتله حالة الطلب الحالية
+     على طول عشان يعرف إن الإشعارات شغالة فعلًا. */
+  if (role === 'customer' && clean.order_code) {
+    const want = clean.order_code.replace(/-/g, '');
+    const o = db.orders.find(x => x.track_code && x.track_code.replace(/-/g, '') === want);
+    if (o) {
+      const st = db.stores.find(x => x.id === o.store_id);
+      sendPush(s => s.endpoint === clean.endpoint, {
+        title: ORDER_STATUS_AR[o.status] || 'حالة طلبك',
+        body: `${o.code} — ${st ? st.name : 'المحل'}`,
+        url: '/track.html?code=' + encodeURIComponent(o.track_code),
+        tag: 'order-' + o.id,
+        renotify: true,
+      }).catch(() => {});
+    }
+  }
   sendJSON(res, 200, { ok: true, role });
 });
 
