@@ -232,3 +232,83 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(function () {});
   });
 }
+
+
+/* ---------- إشعارات الويب ----------
+   بتسأل إذن المستخدم، بتسجّل الجهاز عند السيرفر بدوره (تاجر/عميل)،
+   وبترجّع رسالة واضحة لو الجهاز مش سامح (زي آيفون من غير تثبيت). */
+const Push = (function () {
+  function b64ToBytes(base64) {
+    const pad = '='.repeat((4 - (base64.length % 4)) % 4);
+    const raw = atob((base64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  function supported() {
+    return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+  }
+  function isIOS() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  function standalone() {
+    return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  }
+  function problem() {
+    if (isIOS() && !standalone()) {
+      return 'على الآيفون الإشعارات بتشتغل بعد ما تضيف دليل على الشاشة الرئيسية: زر المشاركة ← إضافة إلى الشاشة الرئيسية، وبعدين افتحه من الأيقونة وفعّل الإشعارات.';
+    }
+    if (!supported()) return 'المتصفح ده مش بيدعم الإشعارات. جرّب من Chrome على أندرويد أو من دليل بعد تثبيته.';
+    if (Notification.permission === 'denied') return 'الإشعارات مرفوضة من إعدادات المتصفح. افتح إعدادات الموقع وفعّل الإشعارات.';
+    return '';
+  }
+  async function permission() {
+    if (!supported()) return 'unsupported';
+    if (Notification.permission === 'granted') return 'granted';
+    if (Notification.permission === 'denied') return 'denied';
+    try { return await Notification.requestPermission(); } catch (e) { return 'denied'; }
+  }
+  async function enable(opts) {
+    const p = problem();
+    if (p) throw new Error(p);
+    const perm = await permission();
+    if (perm !== 'granted') throw new Error('لازم توافق على الإشعارات عشان نبعتهالك');
+    const reg = await navigator.serviceWorker.ready;
+    const keyRes = await API.get('/api/push/key');
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(keyRes.key) });
+    }
+    await API.post('/api/push/subscribe', Object.assign({ sub: sub.toJSON() }, opts || {}));
+    return true;
+  }
+  async function disable() {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) { await API.post('/api/push/unsubscribe', { endpoint: sub.endpoint }).catch(function () {}); await sub.unsubscribe(); }
+    } catch (e) {}
+  }
+  async function state() {
+    if (!supported()) return 'unsupported';
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      return sub ? 'on' : 'off';
+    } catch (e) { return 'off'; }
+  }
+  return { supported, isIOS, standalone, problem, enable, disable, state, permission };
+})();
+
+/* رسالة من الـ service worker: إشعار وصل، أو اطلب فتح رابط */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', function (e) {
+    const d = e.data || {};
+    if (d.type === 'dalil-push') {
+      if (typeof toast === 'function') toast((d.title || 'إشعار') + (d.body ? ' — ' + d.body : ''));
+    } else if (d.type === 'dalil-navigate' && d.url) {
+      location.href = d.url;
+    }
+  });
+}

@@ -9,6 +9,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+let webpush = null;
+try { webpush = require('web-push'); } catch (e) { console.warn('web-push not available:', e.message); }
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || ''; // كلمة سر الأدمن تُدار من متغير البيئة
@@ -248,6 +250,106 @@ function pushNewOrder(storeId, order) {
     if (st.storeId !== storeId) continue;
     try { st.res.write(payload); } catch (e) { orderStreams.delete(st); }
   }
+}
+
+/* ---------------- إشعارات الويب (Web Push) ----------------
+   مفاتيح VAPID بتتولّد مرة واحدة وبتتخزن مع بيانات المنصة،
+   والاشتراكات بتتحفظ لكل جهاز مع دوره (تاجر أو عميل). */
+
+const ORDER_STATUS_AR = {
+  new: 'تم استلام طلبك',
+  accepted: 'المحل قبل طلبك',
+  preparing: 'طلبك بيتجهّز',
+  ready: 'طلبك جاهز',
+  done: 'تم تسليم طلبك',
+  cancelled: 'تم إلغاء الطلب',
+};
+
+function pushKeys() {
+  if (!db.push_keys || !db.push_keys.publicKey || !db.push_keys.privateKey) {
+    if (!webpush) return null;
+    const k = webpush.generateVAPIDKeys();
+    db.push_keys = { publicKey: k.publicKey, privateKey: k.privateKey, created_at: nowISO() };
+    saveDB(false);
+  }
+  return db.push_keys;
+}
+
+function pushConfigured() {
+  if (!webpush) return false;
+  const k = pushKeys();
+  if (!k) return false;
+  try {
+    webpush.setVapidDetails('https://dalil-eg.onrender.com', k.publicKey, k.privateKey);
+    return true;
+  } catch (e) {
+    console.error('VAPID setup failed:', e.message);
+    return false;
+  }
+}
+
+function normPhone(p) { return String(p || '').replace(/\D/g, '').replace(/^20/, '0'); }
+
+function pushSubs() {
+  if (!Array.isArray(db.push_subs)) db.push_subs = [];
+  return db.push_subs;
+}
+
+async function sendPush(filter, payload) {
+  if (!pushConfigured()) return { sent: 0, removed: 0, skipped: true };
+  const targets = pushSubs().filter(filter);
+  let sent = 0;
+  const dead = [];
+  for (const sub of targets) {
+    try {
+      await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify(payload));
+      sent++;
+    } catch (e) {
+      const code = e && e.statusCode;
+      if (code === 404 || code === 410) dead.push(sub.endpoint);
+      else console.warn('push send failed:', code || e.message);
+    }
+  }
+  if (dead.length) {
+    db.push_subs = pushSubs().filter(x => !dead.includes(x.endpoint));
+    saveDB(false);
+  }
+  return { sent, removed: dead.length };
+}
+
+/* إشعار التاجر بطلب جديد */
+function notifyMerchantNewOrder(order) {
+  return sendPush(
+    s => s.role === 'merchant' && s.store_id === order.store_id,
+    {
+      title: 'طلب جديد 🛎️',
+      body: `${order.customer && order.customer.name ? order.customer.name : 'عميل'} — ${order.code} — ${order.total} ج.م`,
+      url: '/merchant.html',
+      tag: 'order-' + order.id,
+      renotify: true,
+    }
+  ).catch(() => {});
+}
+
+/* إشعار العميل بأي تغيير في حالة طلبه */
+function notifyCustomerStatus(order, previousStatus) {
+  if (previousStatus && previousStatus === order.status) return Promise.resolve();
+  const label = ORDER_STATUS_AR[order.status] || 'حالة طلبك اتغيرت';
+  const phone = normPhone(order.customer && order.customer.phone);
+  const store = db.stores.find(s => s.id === order.store_id);
+  return sendPush(
+    s => s.role === 'customer' && (
+      (s.order_code && order.track_code && s.order_code.replace(/-/g, '') === order.track_code.replace(/-/g, '')) ||
+      (phone && s.phone && normPhone(s.phone) === phone)
+    ),
+    {
+      title: label + ' ✅',
+      body: `${order.code} — ${store ? store.name : 'المحل'}`,
+      url: '/track.html?code=' + encodeURIComponent(order.track_code || ''),
+      tag: 'order-' + order.id,
+      renotify: true,
+    }
+  ).catch(() => {});
 }
 
 /* ------------------------- أدوات مساعدة ------------------------- */
@@ -508,7 +610,50 @@ route('POST', '/api/orders', async (req, res) => {
   db.orders.unshift(order);
   await saveDB();
   pushNewOrder(order.store_id, order);
+  notifyMerchantNewOrder(order);
+  notifyCustomerStatus(order, null);
   sendJSON(res, 201, { order: publicOrder(order) });
+});
+
+route('GET', '/api/push/key', (req, res) => {
+  const k = pushKeys();
+  if (!k) return fail(res, 503, 'الإشعارات مش مفعّلة على السيرفر');
+  sendJSON(res, 200, { key: k.publicKey });
+});
+
+route('POST', '/api/push/subscribe', async (req, res) => {
+  if (!rateLimit('push:' + clientIp(req), 60, 10 * 60000)) return fail(res, 429, 'محاولات كتير');
+  const b = await readBody(req);
+  const sub = b.sub || {};
+  if (!sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) return fail(res, 400, 'اشتراك غير صحيح');
+  const role = b.role === 'merchant' ? 'merchant' : (b.role === 'customer' ? 'customer' : '');
+  if (!role) return fail(res, 400, 'الدور مطلوب');
+  if (role === 'merchant' && !b.store_id) return fail(res, 400, 'المحل مطلوب');
+  const list = pushSubs();
+  const clean = {
+    endpoint: String(sub.endpoint).slice(0, 500),
+    keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
+    role,
+    store_id: role === 'merchant' ? String(b.store_id) : null,
+    phone: role === 'customer' ? normPhone(b.phone) : null,
+    order_code: role === 'customer' && b.order_code ? String(b.order_code).toUpperCase() : null,
+    created_at: nowISO(),
+    ua: String(req.headers['user-agent'] || '').slice(0, 200),
+  };
+  const i = list.findIndex(x => x.endpoint === clean.endpoint);
+  if (i >= 0) list[i] = clean; else list.push(clean);
+  await saveDB(false);
+  sendJSON(res, 200, { ok: true, role });
+});
+
+route('POST', '/api/push/unsubscribe', async (req, res) => {
+  const b = await readBody(req);
+  const ep = String(b.endpoint || '');
+  if (!ep) return fail(res, 400, 'endpoint مطلوب');
+  const before = pushSubs().length;
+  db.push_subs = pushSubs().filter(x => x.endpoint !== ep);
+  if (db.push_subs.length !== before) await saveDB(false);
+  sendJSON(res, 200, { ok: true });
 });
 
 route('GET', '/api/orders', (req, res, q) => {
@@ -682,8 +827,10 @@ route('PUT', '/api/merchant/orders/:id', async (req, res, q, p) => {
   if (!o) return fail(res, 404, 'الطلب غير موجود');
   const b = await readBody(req);
   if (!ORDER_STATUSES.includes(b.status)) return fail(res, 400, 'حالة غير صحيحة');
+  const prev = o.status;
   o.status = b.status;
   await saveDB();
+  notifyCustomerStatus(o, prev);
   sendJSON(res, 200, { order: publicOrder(o) });
 });
 
@@ -805,8 +952,10 @@ route('PUT', '/api/admin/orders/:id', async (req, res, q, p) => {
   if (!o) return fail(res, 404, 'الطلب غير موجود');
   const b = await readBody(req);
   if (!ORDER_STATUSES.includes(b.status)) return fail(res, 400, 'حالة غير صحيحة');
+  const prev = o.status;
   o.status = b.status;
   await saveDB();
+  notifyCustomerStatus(o, prev);
   sendJSON(res, 200, { order: publicOrder(o) });
 });
 

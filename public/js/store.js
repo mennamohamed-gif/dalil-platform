@@ -276,6 +276,7 @@ function showSuccess(order) {
           <p class="text-muted" style="font-size:12px;margin:6px 0 0">الطلب مش هيبدأ التنفيذ غير بعد ما المحل يتأكد من التحويل.</p>
         </div>` : ''}
         <p class="text-muted mt-2" style="font-size:13px">هيتم مراجعة ${order.type === 'booking' ? 'حجزك' : 'طلبك'} من ${esc(order.store_name)}. كود التتبع محفوظ على الجهاز ده، وتقدر تتابع بيه من صفحة التتبع.</p>
+        <button class="btn btn-gold mt-3" type="button" onclick="enableOrderNotifications('${esc(order.track_code || '')}','${esc((order.customer && order.customer.phone) || '')}')">${icon('bell')} فعّل إشعارات الطلب</button>
         <a class="btn mt-3" href="/track.html${order.track_code ? '?code=' + encodeURIComponent(order.track_code) : ''}">${icon('search')} تتبع الحالة</a>
       </div>
     </div>`;
@@ -308,3 +309,14 @@ async function refreshLive() {
 }
 
 Live.start(refreshLive);
+
+
+/* تفعيل إشعارات الطلب من شاشة النجاح */
+window.enableOrderNotifications = async function (trackCode, phone) {
+  try {
+    await Push.enable({ role: 'customer', order_code: trackCode || '', phone: phone || '' });
+    toast('تم تفعيل الإشعارات — هنبلغك بكل تغيير في الطلب');
+  } catch (e) {
+    toast(e.message || 'مش قادرين نفعّل الإشعارات', true);
+  }
+};

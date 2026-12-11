@@ -99,3 +99,44 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkFirstAsset(req));
   }
 });
+
+
+/* ===== إشعارات الويب ===== */
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; }
+  catch (e) { data = { title: 'دليل', body: event.data ? event.data.text() : '' }; }
+  const title = data.title || 'دليل';
+  const body = data.body || '';
+  const url = data.url || '/';
+  const options = {
+    body,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    dir: 'rtl',
+    lang: 'ar',
+    tag: data.tag || undefined,
+    renotify: !!data.renotify,
+    vibrate: [90, 40, 90],
+    data: { url },
+  };
+  event.waitUntil((async () => {
+    await self.registration.showNotification(title, options);
+    const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    cs.forEach((c) => { try { c.postMessage({ type: 'dalil-push', title, body, url }); } catch (e) {} });
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) {
+      if (c.url.indexOf(self.location.origin) === 0) {
+        try { await c.focus(); c.postMessage({ type: 'dalil-navigate', url }); return; } catch (e) {}
+      }
+    }
+    await self.clients.openWindow(url);
+  })());
+});

@@ -118,6 +118,7 @@ function ordersView() {
     <div class="panel">
       <div class="panel-head"><h3>كل الطلبات (${os.length})</h3>
         <span style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-sm btn-gold" id="pushBtn" onclick="enablePushNotifs()">${icon('bell')} إشعارات الموبايل</button>
           <button class="btn btn-sm btn-ghost" id="alertsBtn" onclick="enableAlerts()">🔔 فعّل تنبيه الصوت</button>
           <button class="btn btn-sm btn-ghost" onclick="refresh()">${icon('clock')} تحديث</button>
         </span>
@@ -501,4 +502,15 @@ window.merchantSetComplaint = async function (cid, status) {
     toast(status === 'resolved' ? 'تم قفل الشكوى' : 'الشكوى رجعت جديدة');
     renderShell();
   } catch (e) { toast(e.message, true); }
+};
+
+
+/* إشعارات الموبايل لصاحب المحل */
+window.enablePushNotifs = async function () {
+  try {
+    await Push.enable({ role: 'merchant', store_id: DATA.store.id });
+    toast('تم تفعيل إشعارات الموبايل — هيوصلك إشعار مع كل طلب جديد');
+  } catch (e) {
+    toast(e.message || 'مش قادرين نفعّل الإشعارات', true);
+  }
 };
