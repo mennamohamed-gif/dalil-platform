@@ -76,6 +76,11 @@ async function loadBootstrap() {
 
   renderChips();
   await loadStores();
+  if (Geo.supported() && !Geo.cached()) {
+    const p = await Geo.ask();
+    if (p) { showAll = false; await loadStores(); }
+  }
+  Geo.watch(() => { showAll = false; loadStores(); });
 }
 
 function renderChips() {
@@ -93,13 +98,26 @@ window.pickCat = function (id) {
   document.getElementById('stores').scrollIntoView({ behavior: 'smooth' });
 };
 
+let showAll = false;
 async function loadStores() {
   const grid = document.getElementById('storesGrid');
   const params = new URLSearchParams();
   if (activeCat) params.set('cat', activeCat);
   if (searchQ) params.set('q', searchQ);
+  const pos = Geo.cached();
+  if (pos) { params.set('lat', pos.lat); params.set('lng', pos.lng); }
+  if (showAll) params.set('all', '1');
   const data = await API.get('/api/stores?' + params.toString());
+  renderGeoBar(data, pos);
   if (!data.stores.length) {
+    const meta = data.meta || {};
+    if (meta.filtered) {
+      const far = meta.nearest_km != null
+        ? `أقرب مكان مسجّل على بعد ${Geo.fmt(meta.nearest_km)}${meta.nearest_name ? ' (' + esc(meta.nearest_name) + ')' : ''}`
+        : 'لسه مفيش أماكن متسجّلة';
+      grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${icon('location')}<b>مفيش حاجة قريبة منك دلوقتي</b>${far}<div style="margin-top:14px"><button class="btn btn-ghost" type="button" onclick="showAllStores()">شوف كل الأماكن</button></div></div>`;
+      return;
+    }
     grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${icon('search')}<b>مفيش نتائج</b>جرّب كلمة تانية أو قسم مختلف</div>`;
     return;
   }
@@ -107,6 +125,34 @@ async function loadStores() {
   grid.querySelectorAll('.store-card').forEach(c => FX.tilt(c));
   FX.watch(grid);
 }
+
+/* شريط الموقع فوق قائمة الأماكن: بيفسّر القائمة الحالية وبيسمح يبدّلها */
+function renderGeoBar(data, pos) {
+  const grid = document.getElementById('storesGrid');
+  if (!grid || !grid.parentNode) return;
+  let bar = document.getElementById('geoBar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'geoBar'; grid.parentNode.insertBefore(bar, grid); }
+  const meta = data.meta || {};
+  if (!Geo.supported()) { bar.innerHTML = ''; return; }
+  if (!pos) {
+    bar.innerHTML = `<div class="geo-bar">${icon('location')}<span>فعّل موقعك ونعرضلك الأماكن القريبة منك الأول</span><button class="btn btn-sm btn-ghost" type="button" onclick="enableGeo()">فعّل الموقع</button></div>`;
+  } else if (showAll) {
+    bar.innerHTML = `<div class="geo-bar">${icon('location')}<span>بتعرض كل الأماكن مرتّبة بالأقرب ليك</span><button class="btn btn-sm btn-ghost" type="button" onclick="onlyNearby()">الأقرب بس</button></div>`;
+  } else if (meta.filtered && meta.nearby) {
+    const extra = meta.unknown_geo ? ` و${meta.unknown_geo} لسه من غير موقع` : '';
+    bar.innerHTML = `<div class="geo-bar">${icon('location')}<span>الأقرب ليك — ${meta.nearby} مكان خلال ${meta.radius_km} كم${extra}</span><button class="btn btn-sm btn-ghost" type="button" onclick="showAllStores()">كل الأماكن</button></div>`;
+  } else {
+    bar.innerHTML = '';
+  }
+}
+window.enableGeo = async function () {
+  const p = await Geo.ask();
+  if (!p) { alert('مش قادرين نعرف موقعك. من إعدادات المتصفح اسمح للموقع بالوصول للمكان، أو كمّل بالعرض العادي.'); return; }
+  showAll = false;
+  loadStores();
+};
+window.showAllStores = function () { showAll = true; loadStores(); };
+window.onlyNearby = function () { showAll = false; loadStores(); };
 
 function storeCardHTML(s, i) {
   return `
@@ -124,6 +170,7 @@ function storeCardHTML(s, i) {
       <p class="store-desc">${esc(s.description || '')}</p>
       <div class="stars">${stars(s.rating)} <small>${(+s.rating).toFixed(1)}</small></div>
       <div class="store-meta">
+        ${s.distance_km != null ? `<span class="store-dist">${icon('location')} ${Geo.fmt(s.distance_km)} منك</span>` : ''}
         <span>${icon('location')} ${esc(s.address || '')}</span>
         ${s.delivery ? `<span>${icon('delivery')} توصيل ${s.delivery_fee ? money(s.delivery_fee) : 'مجاني'}</span>` : ''}
       </div>

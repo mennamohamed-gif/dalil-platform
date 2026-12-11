@@ -312,3 +312,50 @@ if ('serviceWorker' in navigator) {
     }
   });
 }
+
+/* ---------- الموقع ----------
+   بنسأل المتصفح عن مكان المستخدم، وبنحتفظ بآخر مكان شوية عشان الصفحة
+   متفضلش تقف كل مرة، وبنعرض الأقرب ليه بدل كل المحلات. */
+const Geo = (function () {
+  const KEY = 'dalil_geo';
+  let pos = null;
+  try {
+    const c = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (c && c.lat != null && Date.now() - c.ts < 10 * 60000) pos = c;
+  } catch (e) {}
+  function supported() { return !!navigator.geolocation; }
+  function cached() { return pos; }
+  function save(p) { pos = p; try { localStorage.setItem(KEY, JSON.stringify(p)); } catch (e) {} }
+  function distanceKm(a, b) {
+    const R = 6371, rad = (x) => x * Math.PI / 180;
+    const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  function ask() {
+    return new Promise((resolve) => {
+      if (!supported()) return resolve(null);
+      navigator.geolocation.getCurrentPosition(
+        (g) => { const p = { lat: +g.coords.latitude.toFixed(6), lng: +g.coords.longitude.toFixed(6), ts: Date.now() }; save(p); resolve(p); },
+        () => resolve(null),
+        { enableHighAccuracy: false, timeout: 9000, maximumAge: 300000 }
+      );
+    });
+  }
+  function watch(cb) {
+    if (!supported() || !navigator.geolocation.watchPosition) return;
+    try {
+      navigator.geolocation.watchPosition((g) => {
+        const p = { lat: +g.coords.latitude.toFixed(6), lng: +g.coords.longitude.toFixed(6), ts: Date.now() };
+        const moved = !pos || distanceKm(pos, p) > 2;
+        save(p);
+        if (moved && typeof cb === 'function') cb(p);
+      }, () => {}, { enableHighAccuracy: false, maximumAge: 120000, timeout: 20000 });
+    } catch (e) {}
+  }
+  function fmt(km) {
+    if (km == null) return '';
+    return km < 1 ? Math.round(km * 1000) + ' م' : (km < 10 ? km.toFixed(1) : Math.round(km)) + ' كم';
+  }
+  return { supported, cached, ask, watch, distanceKm, fmt };
+})();

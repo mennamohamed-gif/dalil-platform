@@ -396,6 +396,13 @@ function settingsView() {
           <div class="field"><label>العنوان</label><input name="address" value="${esc(s.address || '')}"></div>
           <div class="field"><label>مواعيد العمل (نص يظهر للعميل)</label><input name="hours" value="${esc(s.hours || '')}" placeholder="مثال: يومياً 9ص - 11م"></div>
         </div>
+        <div class="field"><label>موقع المحل على الخريطة</label>
+          <div class="geo-set">
+            <span id="geoState">${s.lat != null && s.lng != null ? 'متسجّل: ' + (+s.lat).toFixed(4) + '، ' + (+s.lng).toFixed(4) : 'مش متسجّل — العملاء القريبين مش هيشوفوك'}</span>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="setStoreLocation()">${icon('location')} حدد موقعي الحالي</button>
+          </div>
+          <p class="text-muted" style="font-size:12px;margin:6px 0 0">اقف عند المحل واضغط الزرار. الموقع هو اللي بيخلّي محلك يظهر للعملاء القريبين منك.</p>
+        </div>
         <div class="form-grid-2">
           <div class="field"><label>يفتح الساعة</label><input name="open_time" type="time" value="${esc(s.open_time || '')}"></div>
           <div class="field"><label>يقفل الساعة</label><input name="close_time" type="time" value="${esc(s.close_time || '')}"></div>
@@ -513,4 +520,16 @@ window.enablePushNotifs = async function () {
   } catch (e) {
     toast(e.message || 'مش قادرين نفعّل الإشعارات', true);
   }
+};
+
+/* تحديد موقع المحل من الموبايل — التاجر واقف في المحل فده أدق عنوان ممكن */
+window.setStoreLocation = async function () {
+  try {
+    const p = await Geo.ask();
+    if (!p) { toast('مش قادرين نعرف موقعك — اسمح للمتصفح بالوصول للمكان', true); return; }
+    const r = await API.put('/api/merchant/store', { lat: p.lat, lng: p.lng });
+    DATA.store = r.store;
+    toast('تم حفظ موقع المحل');
+    renderShell();
+  } catch (e) { toast(e.message || 'مش قادرين نحفظ الموقع', true); }
 };

@@ -327,3 +327,11 @@ html.app-mode body.app-page .side-nav button[data-v] { font-size: 10.5px; overfl
 html.app-mode body.app-page .side-nav button[data-v] .status-badge {
   top: 3px; right: 15%; left: auto; margin: 0; transform: none;
 }
+.app-geo {
+  display: flex; align-items: center; gap: 8px;
+  background: rgba(45, 212, 191, .08); border: 1px solid rgba(45, 212, 191, .22);
+  border-radius: 12px; padding: 8px 12px; margin: 0 0 10px;
+  font-size: 12.5px; font-weight: 700; color: var(--text);
+}
+.app-geo svg { width: 15px; height: 15px; color: var(--accent); flex: none; }
+.app-geo button { margin-inline-start: auto; background: none; border: 0; color: var(--accent); font: inherit; font-weight: 800; cursor: pointer; padding: 0; }

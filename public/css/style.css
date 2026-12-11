@@ -515,3 +515,15 @@ img { max-width: 100%; }
   .cursor-glow { display: none; }
   .section-head h2 { font-size: 28px; }
 }
+
+/* ---------- شريط الموقع ---------- */
+.geo-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: rgba(45, 212, 191, 0.08); border: 1px solid rgba(45, 212, 191, 0.25);
+  border-radius: 14px; padding: 10px 14px; margin: 0 0 16px;
+  font-size: 13.5px; font-weight: 700; color: var(--text);
+}
+.geo-bar svg { width: 17px; height: 17px; color: var(--accent); flex: none; }
+.geo-bar .btn { margin-inline-start: auto; }
+.store-meta .store-dist { color: var(--accent); font-weight: 800; }
+.geo-set { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; font-weight: 700; color: var(--muted); }

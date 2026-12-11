@@ -358,8 +358,46 @@ function notifyCustomerStatus(order, previousStatus) {
 function publicStore(s) {
   const cat = db.categories.find(c => c.id === s.category_id);
   const count = db.products.filter(p => p.store_id === s.id).length;
-  return Object.assign({}, s, { category_name: cat ? cat.name : '', category_icon: cat ? cat.icon : 'store', category_color: cat ? cat.color : '#6366f1', product_count: count, open_state: storeOpenState(s), payments: { cash: true, instapay: String(s.instapay || '').trim(), gateway: false } });
+  return Object.assign({}, s, { has_geo: s.lat != null && s.lng != null, category_name: cat ? cat.name : '', category_icon: cat ? cat.icon : 'store', category_color: cat ? cat.color : '#6366f1', product_count: count, open_state: storeOpenState(s), payments: { cash: true, instapay: String(s.instapay || '').trim(), gateway: false } });
 }
+/* ---------- الموقع: إحداثيات المحلات والمسافات ----------
+   المحلات القديمة عندها عنوان نصي بس، فبنحطّ إحداثيات مبدئية من العنوان،
+   والتاجر يقدر يثبّت موقعه بالظبط من لوحته. */
+const STORE_GEO = {
+  s_ahmed:   { lat: 30.8832315, lng: 31.4585577 },
+  s_sara:    { lat: 30.8821108, lng: 31.4626129 },
+  s_prince:  { lat: 30.8831900, lng: 31.4592400 },
+  s_sahab:   { lat: 30.8822000, lng: 31.4610500 },
+  s_nour:    { lat: 30.8839500, lng: 31.4581000 },
+  s_style:   { lat: 30.8813500, lng: 31.4589000 },
+  s_elabd:   { lat: 30.8828614, lng: 31.4599012 },
+  s_marefa:  { lat: 30.8772216, lng: 31.4603530 },
+  s_mahmoud: { lat: 30.8841200, lng: 31.4612000 },
+  s_shifaa:  { lat: 30.8818000, lng: 31.4602000 },
+  s_fa079a18e945: { lat: 30.7977501, lng: 31.3827505 },
+};
+const DEFAULT_RADIUS_KM = 25;
+
+function haversineKm(a, b) {
+  const R = 6371;
+  const rad = (x) => x * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/* بيملا الإحداثيات للمحلات اللي لسه من غيرها، مرة واحدة عند التشغيل */
+function ensureStoreCoords() {
+  let changed = false;
+  for (const s of db.stores) {
+    if (s.lat == null || s.lng == null) {
+      const g = STORE_GEO[s.id];
+      if (g) { s.lat = g.lat; s.lng = g.lng; s.geo_source = 'auto'; changed = true; }
+    }
+  }
+  return changed;
+}
+
 function stockLeft(p) { return (p.stock == null || p.stock === '') ? null : Math.max(0, Number(p.stock) || 0); }
 function publicProduct(p) {
   const left = stockLeft(p);
@@ -540,7 +578,32 @@ route('GET', '/api/stores', (req, res, q) => {
     const t = q.q.trim();
     list = list.filter(s => s.name.includes(t) || (s.description || '').includes(t));
   }
-  sendJSON(res, 200, { stores: list.map(publicStore) });
+  const lat = parseFloat(q.lat), lng = parseFloat(q.lng);
+  const hasPos = isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  const radius = Math.min(200, Math.max(1, parseFloat(q.radius) || DEFAULT_RADIUS_KM));
+  let out = list.map(publicStore);
+  if (!hasPos) {
+    return sendJSON(res, 200, { stores: out, meta: { filtered: false, radius_km: radius, total: out.length, nearby: null } });
+  }
+  out = out.map(s => (s.lat != null && s.lng != null)
+    ? Object.assign(s, { distance_km: +haversineKm({ lat, lng }, { lat: s.lat, lng: s.lng }).toFixed(2) })
+    : s);
+  out.sort((a, b) => (a.distance_km == null ? 1e9 : a.distance_km) - (b.distance_km == null ? 1e9 : b.distance_km));
+  if (q.all === '1') {
+    return sendJSON(res, 200, { stores: out, meta: { filtered: false, all: true, radius_km: radius, total: out.length, nearby: out.filter(s => s.distance_km != null && s.distance_km <= radius).length } });
+  }
+  /* المحلات اللي لسه من غير إحداثيات بنعرضها في الآخر بدل ما تختفي خالص،
+     لحد ما صاحبها يثبّت موقعه من لوحة التاجر. */
+  const near = out.filter(s => s.distance_km != null && s.distance_km <= radius);
+  const unknown = out.filter(s => s.distance_km == null);
+  sendJSON(res, 200, {
+    stores: near.concat(unknown),
+    meta: {
+      filtered: true, radius_km: radius, total: out.length, nearby: near.length, unknown_geo: unknown.length,
+      nearest_km: out.length && out[0].distance_km != null ? out[0].distance_km : null,
+      nearest_name: out.length && out[0].distance_km != null ? out[0].name : null,
+    },
+  });
 });
 
 route('GET', '/api/stores/:id', (req, res, q, p) => {
@@ -792,6 +855,9 @@ route('PUT', '/api/merchant/store', async (req, res) => {
     if (typeof b[k] === 'string' && b[k].trim()) store[k] = b[k].trim();
   }
   for (const k of ['open_time', 'close_time', 'instapay']) { if (typeof b[k] === 'string') store[k] = b[k].trim(); }
+  if (b.lat != null && b.lng != null && isFinite(+b.lat) && isFinite(+b.lng) && Math.abs(+b.lat) <= 90 && Math.abs(+b.lng) <= 180) {
+    store.lat = +(+b.lat).toFixed(6); store.lng = +(+b.lng).toFixed(6); store.geo_source = 'merchant';
+  }
   if (typeof b.delivery === 'boolean') store.delivery = b.delivery;
   if (b.delivery_fee != null && !isNaN(+b.delivery_fee) && +b.delivery_fee >= 0) store.delivery_fee = +b.delivery_fee;
   await saveDB();
@@ -1037,6 +1103,7 @@ async function boot() {
     try {
       await loadDB();
       if (!Array.isArray(db.complaints)) db.complaints = [];
+      if (ensureStoreCoords()) await saveDB(false);
       if (ADMIN_PASSWORD) {
         const adm = db.users.find(u => u.username === 'admin');
         if (adm && !verifyPassword(ADMIN_PASSWORD, adm)) {

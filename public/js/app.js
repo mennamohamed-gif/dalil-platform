@@ -6,7 +6,7 @@
   if (window.__dalilApp) return;
   window.__dalilApp = true;
 
-  const S = { tab: 'home', cat: '', q: '', cats: [], stores: [], stats: null, ordersLoaded: false };
+  const S = { tab: 'home', cat: '', q: '', cats: [], stores: [], stats: null, ordersLoaded: false, showAll: false, meta: null };
   const KEY = 'dalil_app_cfg';
   const CFG = (() => {
     try { return Object.assign({ auto: true, haptic: true }, JSON.parse(localStorage.getItem(KEY) || '{}')); }
@@ -42,6 +42,7 @@
         <section class="app-panel on" data-panel="home">
           <div class="app-search">${icon('search')}<input id="homeQ" type="search" placeholder="دوّر على صيدلية، مطعم، دكتور..." autocomplete="off"></div>
           <div class="app-chips" id="homeChips"></div>
+          <div id="homeGeo"></div>
           <div class="app-h"><b>الأماكن المتاحة</b><span id="homeCount"></span></div>
           <div class="app-list" id="homeList"></div>
         </section>
@@ -125,13 +126,27 @@
       <span class="app-tile">${icon(s.category_icon || 'store')}</span>
       <span class="app-row-main">
         <b>${esc(s.name)}</b>
-        <span>${esc(s.category_name || '')}${s.address ? ' • ' + esc(s.address) : ''}</span>
+        <span>${esc(s.category_name || '')}${s.distance_km != null ? ' • ' + Geo.fmt(s.distance_km) + ' منك' : (s.address ? ' • ' + esc(s.address) : '')}</span>
       </span>
       <span class="app-row-side">
         <span class="app-pill ${open ? '' : 'off'}">${open ? 'مفتوح' : 'مقفول'}</span>
         <span class="app-rate">${icon('star')} ${rate}</span>
       </span>
     </a>`;
+  }
+
+  function geoLine() {
+    if (!Geo.supported()) return '';
+    const pos = Geo.cached();
+    const meta = S.meta || {};
+    if (!pos) return `<div class="app-geo">${icon('location')}<span>فعّل موقعك نشوف الأقرب ليك</span><button type="button" data-geo="on">فعّل</button></div>`;
+    if (S.showAll) return `<div class="app-geo">${icon('location')}<span>كل الأماكن بالأقرب ليك</span><button type="button" data-geo="near">الأقرب بس</button></div>`;
+    if (meta.filtered && meta.nearby) return `<div class="app-geo">${icon('location')}<span>${meta.nearby} مكان قريب منك خلال ${meta.radius_km} كم</span><button type="button" data-geo="all">كل الأماكن</button></div>`;
+    if (meta.filtered && !meta.nearby) {
+      const far = meta.nearest_km != null ? 'أقرب مكان على بعد ' + Geo.fmt(meta.nearest_km) : 'لسه مفيش أماكن متسجّلة';
+      return `<div class="app-geo">${icon('location')}<span>مفيش حاجة قريبة منك — ${far}</span><button type="button" data-geo="all">كل الأماكن</button></div>`;
+    }
+    return '';
   }
 
   function filtered() {
@@ -152,11 +167,15 @@
   function renderLists() {
     const list = filtered();
     const rows = list.map(rowHTML).join('');
-    const empty = `<div class="app-empty">${icon('search')}مفيش نتائج هنا<br>جرّب قسم تاني أو كلمة مختلفة</div>`;
+    const meta = S.meta || {};
+    const empty = (meta.filtered && !meta.nearby && !S.showAll)
+      ? `<div class="app-empty">${icon('location')}مفيش حاجة مسجّلة قريب منك دلوقتي<br>تقدر تشوف كل الأماكن من الزرار اللي فوق</div>`
+      : `<div class="app-empty">${icon('search')}مفيش نتائج هنا<br>جرّب قسم تاني أو كلمة مختلفة</div>`;
     const homeList = el('homeList'), storeList = el('storeList');
     if (homeList) homeList.innerHTML = list.slice(0, 6).map(rowHTML).join('') || empty;
     if (storeList) storeList.innerHTML = rows || empty;
     if (el('homeCount')) el('homeCount').textContent = list.length + ' مكان';
+    if (el('homeGeo')) el('homeGeo').innerHTML = geoLine();
     if (el('storeCount')) el('storeCount').textContent = list.length + ' مكان';
     if (el('abSub') && S.stats) el('abSub').textContent = S.stats.stores + ' محل وخدمة حواليك';
   }
@@ -188,7 +207,10 @@
   /* ---------- بيانات ---------- */
   async function loadData(quiet) {
     try {
-      const [boot, st] = await Promise.all([API.get('/api/bootstrap'), API.get('/api/stores')]);
+      const gp = Geo.cached();
+      const gq = gp ? ('?lat=' + gp.lat + '&lng=' + gp.lng + (S.showAll ? '&all=1' : '')) : (S.showAll ? '?all=1' : '');
+      const [boot, st] = await Promise.all([API.get('/api/bootstrap'), API.get('/api/stores' + gq)]);
+      S.meta = st.meta || {};
       S.cats = boot.categories || [];
       S.stats = boot.stats || null;
       S.stores = st.stores || [];
@@ -200,6 +222,12 @@
       const box = el('homeList');
       if (box) box.innerHTML = `<div class="app-empty">${icon('search')}مش قادرين نجيب البيانات دلوقتي<br>${esc(e.message || '')}</div>`;
     }
+  }
+
+  function startGeo() {
+    if (!Geo.supported()) return;
+    if (!Geo.cached()) Geo.ask().then((p) => { if (p) loadData(true); });
+    Geo.watch(() => { S.showAll = false; loadData(true); });
   }
 
   /* ---------- تنقّل ---------- */
@@ -217,6 +245,14 @@
     document.addEventListener('click', (e) => {
       const tabBtn = e.target.closest('[data-tab]');
       if (tabBtn) { e.preventDefault(); setTab(tabBtn.dataset.tab); return; }
+      const gb = e.target.closest('[data-geo]');
+      if (gb) {
+        const act = gb.dataset.geo;
+        if (act === 'on') { Geo.ask().then((p) => { if (p) { S.showAll = false; loadData(true); } else { toast('مش قادرين نعرف موقعك — اسمح للمتصفح بالموقع', true); } }); }
+        else { S.showAll = act === 'all'; loadData(true); }
+        buzz(8);
+        return;
+      }
       const chip = e.target.closest('[data-cat]');
       if (chip) { S.cat = chip.dataset.cat; buzz(6); renderChips(); renderLists(); return; }
       const tog = e.target.closest('[data-toggle]');
@@ -261,6 +297,7 @@
     document.body.insertAdjacentHTML('afterbegin', shellHTML());
     wire();
     loadData();
+    startGeo();
     if (CFG.auto) Live.start(() => loadData(true));
     const deep = new URLSearchParams(location.search).get('tab');
     if (deep) setTab(deep, { silent: true });
