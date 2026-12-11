@@ -78,9 +78,9 @@ async function loadBootstrap() {
   await loadStores();
   if (Geo.supported() && !Geo.cached()) {
     const p = await Geo.ask();
-    if (p) { showAll = false; await loadStores(); }
+    if (p) { geoMode = 'city'; await loadStores(); }
   }
-  Geo.watch(() => { showAll = false; loadStores(); });
+  Geo.watch(() => { loadStores(); });
 }
 
 function renderChips() {
@@ -98,7 +98,7 @@ window.pickCat = function (id) {
   document.getElementById('stores').scrollIntoView({ behavior: 'smooth' });
 };
 
-let showAll = false;
+let geoMode = 'city'; // city | radius | all
 async function loadStores() {
   const grid = document.getElementById('storesGrid');
   const params = new URLSearchParams();
@@ -106,12 +106,13 @@ async function loadStores() {
   if (searchQ) params.set('q', searchQ);
   const pos = Geo.cached();
   if (pos) { params.set('lat', pos.lat); params.set('lng', pos.lng); }
-  if (showAll) params.set('all', '1');
+  if (geoMode === 'all') params.set('all', '1');
+  if (geoMode === 'radius') params.set('mode', 'radius');
   const data = await API.get('/api/stores?' + params.toString());
   renderGeoBar(data, pos);
   if (!data.stores.length) {
     const meta = data.meta || {};
-    if (meta.filtered) {
+    if (meta.filtered && !meta.nearby) {
       const far = meta.nearest_km != null
         ? `أقرب مكان مسجّل على بعد ${Geo.fmt(meta.nearest_km)}${meta.nearest_name ? ' (' + esc(meta.nearest_name) + ')' : ''}`
         : 'لسه مفيش أماكن متسجّلة';
@@ -134,25 +135,39 @@ function renderGeoBar(data, pos) {
   if (!bar) { bar = document.createElement('div'); bar.id = 'geoBar'; grid.parentNode.insertBefore(bar, grid); }
   const meta = data.meta || {};
   if (!Geo.supported()) { bar.innerHTML = ''; return; }
+  const btn = (label, mode) => `<button class="btn btn-sm btn-ghost" type="button" data-geomode="${mode}">${label}</button>`;
   if (!pos) {
-    bar.innerHTML = `<div class="geo-bar">${icon('location')}<span>فعّل موقعك ونعرضلك الأماكن القريبة منك الأول</span><button class="btn btn-sm btn-ghost" type="button" onclick="enableGeo()">فعّل الموقع</button></div>`;
-  } else if (showAll) {
-    bar.innerHTML = `<div class="geo-bar">${icon('location')}<span>بتعرض كل الأماكن مرتّبة بالأقرب ليك</span><button class="btn btn-sm btn-ghost" type="button" onclick="onlyNearby()">الأقرب بس</button></div>`;
-  } else if (meta.filtered && meta.nearby) {
-    const extra = meta.unknown_geo ? ` و${meta.unknown_geo} لسه من غير موقع` : '';
-    bar.innerHTML = `<div class="geo-bar">${icon('location')}<span>الأقرب ليك — ${meta.nearby} مكان خلال ${meta.radius_km} كم${extra}</span><button class="btn btn-sm btn-ghost" type="button" onclick="showAllStores()">كل الأماكن</button></div>`;
+    bar.innerHTML = `<div class="geo-bar">${icon('location')}<span>فعّل موقعك ونعرضلك الأماكن القريبة منك الأول</span><button class="btn btn-sm btn-ghost" type="button" data-geomode="ask">فعّل الموقع</button></div>`;
+  } else if (geoMode === 'all') {
+    bar.innerHTML = `<div class="geo-bar">${icon('location')}<span>بتعرض كل الأماكن مرتّبة بالأقرب ليك</span>${btn('الأقرب ليك', 'city')}</div>`;
+  } else if (meta.mode === 'city') {
+    const extra = meta.unknown_geo ? ` و${meta.unknown_geo} من غير مدينة` : '';
+    bar.innerHTML = `<div class="geo-bar">${icon('location')}<span>الأماكن في ${esc(meta.city || '')} — ${meta.nearby} مكان${extra}</span>${btn('كل الأماكن', 'all')}</div>`;
+  } else if (meta.nearby) {
+    bar.innerHTML = `<div class="geo-bar">${icon('location')}<span>أقرب ${meta.nearby} مكان خلال ${meta.radius_km} كم</span>${btn(meta.city ? ('الأماكن في ' + esc(meta.city)) : 'كل الأماكن', 'city')}</div>`;
   } else {
     bar.innerHTML = '';
   }
 }
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-geomode]');
+  if (!b) return;
+  e.preventDefault();
+  const m = b.dataset.geomode;
+  if (m === 'ask') { window.enableGeo(); return; }
+  geoMode = m;
+  loadStores();
+});
+
 window.enableGeo = async function () {
   const p = await Geo.ask();
   if (!p) { alert('مش قادرين نعرف موقعك. من إعدادات المتصفح اسمح للموقع بالوصول للمكان، أو كمّل بالعرض العادي.'); return; }
-  showAll = false;
+  geoMode = 'city';
   loadStores();
 };
-window.showAllStores = function () { showAll = true; loadStores(); };
-window.onlyNearby = function () { showAll = false; loadStores(); };
+window.showAllStores = function () { geoMode = 'all'; loadStores(); };
+window.onlyNearby = function () { geoMode = 'city'; loadStores(); };
 
 function storeCardHTML(s, i) {
   return `

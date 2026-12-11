@@ -377,6 +377,22 @@ const STORE_GEO = {
   s_fa079a18e945: { lat: 30.7977501, lng: 31.3827505 },
 };
 const DEFAULT_RADIUS_KM = 25;
+/* المدينة اللي المحل فيها — عشان لما المستخدم يسافر لبلد تانية
+   محلات بلده تختفي بدل ما تفضل في القايمة. */
+const CITY_BY_STORE = {
+  s_ahmed: { city: 'سنبلاوين', key: 'senbellawein' },
+  s_sara: { city: 'سنبلاوين', key: 'senbellawein' },
+  s_prince: { city: 'سنبلاوين', key: 'senbellawein' },
+  s_sahab: { city: 'سنبلاوين', key: 'senbellawein' },
+  s_nour: { city: 'سنبلاوين', key: 'senbellawein' },
+  s_style: { city: 'سنبلاوين', key: 'senbellawein' },
+  s_elabd: { city: 'سنبلاوين', key: 'senbellawein' },
+  s_marefa: { city: 'سنبلاوين', key: 'senbellawein' },
+  s_mahmoud: { city: 'سنبلاوين', key: 'senbellawein' },
+  s_shifaa: { city: 'سنبلاوين', key: 'senbellawein' },
+  s_fa079a18e945: { city: 'ديرب نجم', key: 'diyarb-negm' },
+};
+const CITY_SNAP_KM = 20;
 
 function haversineKm(a, b) {
   const R = 6371;
@@ -394,8 +410,23 @@ function ensureStoreCoords() {
       const g = STORE_GEO[s.id];
       if (g) { s.lat = g.lat; s.lng = g.lng; s.geo_source = 'auto'; changed = true; }
     }
+    if (!s.city_key) {
+      const c = CITY_BY_STORE[s.id];
+      if (c) { s.city = c.city; s.city_key = c.key; changed = true; }
+    }
   }
   return changed;
+}
+
+/* أقرب محل للمستخدم، ومنه بنعرف هو في أنهي بلد */
+function nearestWithCoords(lat, lng) {
+  let best = null;
+  for (const s of db.stores) {
+    if (s.status !== 'active' || s.lat == null || s.lng == null) continue;
+    const d = haversineKm({ lat, lng }, { lat: s.lat, lng: s.lng });
+    if (!best || d < best.km) best = { km: d, store: s };
+  }
+  return best;
 }
 
 function stockLeft(p) { return (p.stock == null || p.stock === '') ? null : Math.max(0, Number(p.stock) || 0); }
@@ -594,15 +625,32 @@ route('GET', '/api/stores', (req, res, q) => {
   }
   /* المحلات اللي لسه من غير إحداثيات بنعرضها في الآخر بدل ما تختفي خالص،
      لحد ما صاحبها يثبّت موقعه من لوحة التاجر. */
+  /* الطبقة الأولى: بلد المستخدم. الطبقة التانية: نصف القطر. */
+  const nearest = out.length && out[0].distance_km != null ? out[0] : null;
+  const userCity = (nearest && nearest.distance_km <= CITY_SNAP_KM && nearest.city_key)
+    ? { key: nearest.city_key, city: nearest.city } : null;
+  const mode = q.mode === 'radius' ? 'radius' : 'city';
+  const metaBase = {
+    filtered: true, radius_km: radius, total: out.length,
+    city: userCity ? userCity.city : null,
+    nearest_km: nearest ? nearest.distance_km : null,
+    nearest_name: nearest ? nearest.name : null,
+  };
+  if (mode === 'city' && userCity) {
+    const inCity = out.filter(s => s.city_key === userCity.key && s.distance_km != null && s.distance_km <= radius);
+    const noCity = out.filter(s => !s.city_key && s.distance_km != null && s.distance_km <= radius);
+    if (inCity.length) {
+      return sendJSON(res, 200, {
+        stores: inCity.concat(noCity),
+        meta: Object.assign(metaBase, { mode: 'city', nearby: inCity.length, unknown_geo: noCity.length }),
+      });
+    }
+  }
   const near = out.filter(s => s.distance_km != null && s.distance_km <= radius);
   const unknown = out.filter(s => s.distance_km == null);
   sendJSON(res, 200, {
     stores: near.concat(unknown),
-    meta: {
-      filtered: true, radius_km: radius, total: out.length, nearby: near.length, unknown_geo: unknown.length,
-      nearest_km: out.length && out[0].distance_km != null ? out[0].distance_km : null,
-      nearest_name: out.length && out[0].distance_km != null ? out[0].name : null,
-    },
+    meta: Object.assign(metaBase, { mode: 'radius', nearby: near.length, unknown_geo: unknown.length }),
   });
 });
 
@@ -857,6 +905,10 @@ route('PUT', '/api/merchant/store', async (req, res) => {
   for (const k of ['open_time', 'close_time', 'instapay']) { if (typeof b[k] === 'string') store[k] = b[k].trim(); }
   if (b.lat != null && b.lng != null && isFinite(+b.lat) && isFinite(+b.lng) && Math.abs(+b.lat) <= 90 && Math.abs(+b.lng) <= 180) {
     store.lat = +(+b.lat).toFixed(6); store.lng = +(+b.lng).toFixed(6); store.geo_source = 'merchant';
+    const near = nearestWithCoords(store.lat, store.lng);
+    if (near && near.store.id !== store.id && near.km <= CITY_SNAP_KM && near.store.city_key) {
+      store.city = near.store.city; store.city_key = near.store.city_key;
+    }
   }
   if (typeof b.delivery === 'boolean') store.delivery = b.delivery;
   if (b.delivery_fee != null && !isNaN(+b.delivery_fee) && +b.delivery_fee >= 0) store.delivery_fee = +b.delivery_fee;

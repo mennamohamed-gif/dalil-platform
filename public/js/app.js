@@ -6,7 +6,7 @@
   if (window.__dalilApp) return;
   window.__dalilApp = true;
 
-  const S = { tab: 'home', cat: '', q: '', cats: [], stores: [], stats: null, ordersLoaded: false, showAll: false, meta: null };
+  const S = { tab: 'home', cat: '', q: '', cats: [], stores: [], stats: null, ordersLoaded: false, geoMode: 'city', meta: null };
   const KEY = 'dalil_app_cfg';
   const CFG = (() => {
     try { return Object.assign({ auto: true, haptic: true }, JSON.parse(localStorage.getItem(KEY) || '{}')); }
@@ -139,9 +139,10 @@
     if (!Geo.supported()) return '';
     const pos = Geo.cached();
     const meta = S.meta || {};
-    if (!pos) return `<div class="app-geo">${icon('location')}<span>فعّل موقعك نشوف الأقرب ليك</span><button type="button" data-geo="on">فعّل</button></div>`;
-    if (S.showAll) return `<div class="app-geo">${icon('location')}<span>كل الأماكن بالأقرب ليك</span><button type="button" data-geo="near">الأقرب بس</button></div>`;
-    if (meta.filtered && meta.nearby) return `<div class="app-geo">${icon('location')}<span>${meta.nearby} مكان قريب منك خلال ${meta.radius_km} كم</span><button type="button" data-geo="all">كل الأماكن</button></div>`;
+    if (!pos) return `<div class="app-geo">${icon('location')}<span>فعّل موقعك نشوف الأقرب ليك</span><button type="button" data-geo="ask">فعّل</button></div>`;
+    if (S.geoMode === 'all') return `<div class="app-geo">${icon('location')}<span>كل الأماكن بالأقرب ليك</span><button type="button" data-geo="city">الأقرب ليك</button></div>`;
+    if (meta.mode === 'city') return `<div class="app-geo">${icon('location')}<span>الأماكن في ${esc(meta.city || '')} — ${meta.nearby} مكان</span><button type="button" data-geo="all">كل الأماكن</button></div>`;
+    if (meta.nearby) return `<div class="app-geo">${icon('location')}<span>${meta.nearby} مكان قريب منك خلال ${meta.radius_km} كم</span><button type="button" data-geo="city">المدينة</button></div>`;
     if (meta.filtered && !meta.nearby) {
       const far = meta.nearest_km != null ? 'أقرب مكان على بعد ' + Geo.fmt(meta.nearest_km) : 'لسه مفيش أماكن متسجّلة';
       return `<div class="app-geo">${icon('location')}<span>مفيش حاجة قريبة منك — ${far}</span><button type="button" data-geo="all">كل الأماكن</button></div>`;
@@ -168,7 +169,7 @@
     const list = filtered();
     const rows = list.map(rowHTML).join('');
     const meta = S.meta || {};
-    const empty = (meta.filtered && !meta.nearby && !S.showAll)
+    const empty = (meta.filtered && !meta.nearby && S.geoMode !== 'all')
       ? `<div class="app-empty">${icon('location')}مفيش حاجة مسجّلة قريب منك دلوقتي<br>تقدر تشوف كل الأماكن من الزرار اللي فوق</div>`
       : `<div class="app-empty">${icon('search')}مفيش نتائج هنا<br>جرّب قسم تاني أو كلمة مختلفة</div>`;
     const homeList = el('homeList'), storeList = el('storeList');
@@ -208,7 +209,8 @@
   async function loadData(quiet) {
     try {
       const gp = Geo.cached();
-      const gq = gp ? ('?lat=' + gp.lat + '&lng=' + gp.lng + (S.showAll ? '&all=1' : '')) : (S.showAll ? '?all=1' : '');
+      const extra = S.geoMode === 'all' ? '&all=1' : (S.geoMode === 'radius' ? '&mode=radius' : '');
+      const gq = gp ? ('?lat=' + gp.lat + '&lng=' + gp.lng + extra) : (S.geoMode === 'all' ? '?all=1' : '');
       const [boot, st] = await Promise.all([API.get('/api/bootstrap'), API.get('/api/stores' + gq)]);
       S.meta = st.meta || {};
       S.cats = boot.categories || [];
@@ -227,7 +229,7 @@
   function startGeo() {
     if (!Geo.supported()) return;
     if (!Geo.cached()) Geo.ask().then((p) => { if (p) loadData(true); });
-    Geo.watch(() => { S.showAll = false; loadData(true); });
+    Geo.watch(() => { loadData(true); });
   }
 
   /* ---------- تنقّل ---------- */
@@ -248,8 +250,8 @@
       const gb = e.target.closest('[data-geo]');
       if (gb) {
         const act = gb.dataset.geo;
-        if (act === 'on') { Geo.ask().then((p) => { if (p) { S.showAll = false; loadData(true); } else { toast('مش قادرين نعرف موقعك — اسمح للمتصفح بالموقع', true); } }); }
-        else { S.showAll = act === 'all'; loadData(true); }
+        if (act === 'ask') { Geo.ask().then((p) => { if (p) { S.geoMode = 'city'; loadData(true); } else { toast('مش قادرين نعرف موقعك — اسمح للمتصفح بالموقع', true); } }); }
+        else { S.geoMode = act; loadData(true); }
         buzz(8);
         return;
       }
