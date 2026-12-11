@@ -1,12 +1,32 @@
-/* Service worker: keeps a cached holding page so a sleeping instance never shows a 503 */
-const CACHE = 'dalil-shell-v2';
+/* Service worker: بيخلي دليل يتثبّت كتطبيق ويفتح حتى لو النت فصل أو السيرفر كان نايم */
+const CACHE = 'dalil-shell-v3';
 const HOLDING = '/offline.html';
 const NETWORK_TIMEOUT_MS = 6000;
+
+/* ملفات التطبيق الأساسية اللي بنحفظها أول ما الـ service worker يتثبّت */
+const SHELL = [
+  HOLDING,
+  '/manifest.webmanifest',
+  '/css/style.css',
+  '/js/icons.js',
+  '/js/common.js',
+  '/js/effects.js',
+  '/js/home.js',
+  '/js/store.js',
+  '/js/track.js',
+  '/js/merchant.js',
+  '/js/admin.js',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/apple-touch-icon.png',
+];
+
+const ASSET_EXT = /\.(css|js|png|jpe?g|webp|svg|ico|webmanifest|woff2?)$/i;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll([HOLDING]))
+      .then((cache) => cache.addAll(SHELL))
       .catch(() => {})
       .then(() => self.skipWaiting())
   );
@@ -24,6 +44,7 @@ function timeout(ms) {
   return new Promise((resolve) => setTimeout(() => resolve(null), ms));
 }
 
+/* الصفحات: الشبكة الأول، ولو السيرفر نايم أو النت فصل بنعرض صفحة الانتظار */
 async function networkFirst(request) {
   const cache = await caches.open(CACHE);
   try {
@@ -42,14 +63,39 @@ async function networkFirst(request) {
   return new Response('', { status: 504, statusText: 'offline' });
 }
 
+/* الملفات الثابتة (تصميم، سكربتات، أيقونات): الشبكة الأول عشان التحديثات توصل فوراً،
+   والكاش بديل وقت انقطاع النت. بيانات الـ API مش بتتخزن ولا بتتعرض من الكاش. */
+async function networkFirstAsset(request) {
+  const cache = await caches.open(CACHE);
+  try {
+    const res = await fetch(request);
+    if (res && res.ok) {
+      cache.put(request, res.clone()).catch(() => {});
+      return res;
+    }
+    const hit = await cache.match(request);
+    return hit || res;
+  } catch (e) {
+    const hit = await cache.match(request);
+    if (hit) return hit;
+    return new Response('', { status: 504, statusText: 'offline' });
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // بيانات مباشرة من السيرفر: ممنوع تتخزن، عشان التحديث التلقائي يفضل شغال
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/img/')) return;
 
   const isNavigation = req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html');
   if (isNavigation && url.pathname !== HOLDING) {
     event.respondWith(networkFirst(req));
+    return;
+  }
+  if (ASSET_EXT.test(url.pathname)) {
+    event.respondWith(networkFirstAsset(req));
   }
 });

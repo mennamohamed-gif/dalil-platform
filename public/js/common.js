@@ -223,3 +223,12 @@ function openComplaintForm(opts) {
     }
   });
 }
+
+/* ---------- تثبيت دليل كتطبيق (PWA) ----------
+   بنسجّل الـ service worker من هنا عشان يشتغل على كل الصفحات مرة واحدة،
+   وده اللي بيخلي الموقع يتثبّت على شاشة الموبايل ويفتح كتطبيق مستقل. */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/sw.js').catch(function () {});
+  });
+}
