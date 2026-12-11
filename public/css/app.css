@@ -184,3 +184,62 @@ html[dir=rtl] .sw.on::after { transform: translateX(-19px); }
   background: linear-gradient(90deg, var(--aurora-1), var(--aurora-2));
 }
 .app-tab .badge { position: absolute; top: 4px; inset-inline-start: 50%; margin-inline-start: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--pink); }
+
+/* ===== صفحات داخلية بوضع التطبيق (المحل / تتبع الطلب) ===== */
+html.app-mode body.app-page #topbar,
+html.app-mode body.app-page #footer { display: none !important; }
+
+html.app-mode .app-bar-inner { padding: 8px 12px; }
+html.app-mode .app-bar-inner .ab-titles { min-width: 0; flex: 1; }
+html.app-mode .app-bar-inner .ab-title { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.app-mode .app-bar-inner .ab-back svg { transform: scaleX(-1); }
+
+html.app-mode body.app-page .container { padding-inline: 14px; max-width: none; }
+
+/* كارت المحل */
+html.app-mode body.app-page .store-hero { margin-top: 12px; border-radius: 22px; }
+html.app-mode body.app-page .store-hero-cover { height: 128px; }
+html.app-mode body.app-page .store-hero-cover > svg { width: 56px; height: 56px; }
+html.app-mode body.app-page .store-hero-body { padding: 16px; }
+html.app-mode body.app-page .store-hero-body h1 { font-size: 20px; gap: 8px; }
+html.app-mode body.app-page .store-hero-info { gap: 8px 16px; font-size: 13px; margin-top: 10px; }
+
+/* المنتجات كقائمة تطبيق */
+html.app-mode body.app-page .products-grid { grid-template-columns: 1fr; gap: 10px; }
+html.app-mode body.app-page .product-card { padding: 14px; border-radius: 18px; gap: 6px; transition: transform .14s ease, background .18s; }
+html.app-mode body.app-page .product-card:hover { transform: none; }
+html.app-mode body.app-page .product-card:active { transform: scale(.985); background: rgba(255,255,255,.075); }
+html.app-mode body.app-page .product-card h4 { font-size: 15.5px; }
+html.app-mode body.app-page .product-card .pdesc { font-size: 12.5px; line-height: 1.7; }
+
+/* أزرار أكبر للمس */
+html.app-mode body.app-page .btn { min-height: 44px; border-radius: 14px; }
+html.app-mode body.app-page .btn-sm { min-height: 36px; }
+html.app-mode body.app-page .icon-btn { width: 38px; height: 38px; }
+
+/* تابات المتجر تلزق تحت الشريط */
+html.app-mode body.app-page .tabs { position: sticky; top: var(--appbar-h); z-index: 30; background: rgba(7,6,14,.9); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+
+/* سلة الطلب: شيت من تحت */
+html.app-mode body.app-page .drawer {
+  top: auto; bottom: 0; left: 0; right: 0; width: 100%;
+  height: auto; max-height: 88vh;
+  border-radius: 22px 22px 0 0;
+  border-inline-end: 0; border-top: 1px solid var(--border);
+  transform: translateY(105%);
+}
+html.app-mode body.app-page .drawer.open { transform: none; }
+html.app-mode body.app-page .cart-fab {
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  inset-inline-start: auto; inset-inline-end: 16px;
+  padding: 13px 20px; font-size: 15px;
+}
+html.app-mode body.app-page .cart-fab:hover { transform: none; }
+
+/* النوافذ المنبثقة: شيت من تحت */
+html.app-mode body.app-page .modal-veil { align-items: flex-end; padding: 0; }
+html.app-mode body.app-page .modal { width: 100%; max-width: none; max-height: 90vh; overflow: auto; border-radius: 22px 22px 0 0; }
+
+/* تتبع الطلب */
+html.app-mode body.app-page .track-card { padding: 16px; border-radius: 20px; }
+html.app-mode body.app-page .order-card { border-radius: 18px; padding: 14px; }
