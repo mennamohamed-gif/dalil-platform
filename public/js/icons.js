@@ -4,7 +4,6 @@ const ICONS = (() => {
     `<svg viewBox="0 0 24 24" ${filled ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}>${paths}</svg>`;
 
   const map = {
-    logo: w('<path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.6"/>'),
     pharmacy: w('<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/>'),
     clinic: w('<path d="M4.8 3.3a2.5 2.5 0 0 0-2.5 2.5v5a4.5 4.5 0 0 0 9 0v-5a2.5 2.5 0 0 0-2.5-2.5"/><path d="M6.8 15.3v1.2a5 5 0 0 0 10 0V14"/><circle cx="16.8" cy="11" r="2.2"/>'),
     restaurant: w('<path d="M4 2v7a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V2"/><path d="M6 2v20"/><path d="M20 15V2a5 5 0 0 0-4 5v6a2 2 0 0 0 2 2h2zm0 0v7"/>'),
@@ -47,7 +46,15 @@ const ICONS = (() => {
     bell: w('<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>'),
     note: w('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/>'),
   };
-  return (name) => map[name] || map.store;
+  /* شعار دليل: تلات مربعات بيكوّنوا حرف الدال — مربعين هادين ومربع مضيء تحتيهم */
+  const MARK = '<svg viewBox="0 0 32 32" role="img" aria-label="دليل" xmlns="http://www.w3.org/2000/svg">'
+    + '<defs><linearGradient id="dalilLit" x1="0" y1="0" x2="1" y2="1">'
+    + '<stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#818cf8"/></linearGradient></defs>'
+    + '<rect x="2" y="2" width="13" height="13" rx="3.6" fill="#4a4870"/>'
+    + '<rect x="17" y="2" width="13" height="13" rx="3.6" fill="#4a4870"/>'
+    + '<rect x="17" y="17" width="13" height="13" rx="3.6" fill="url(#dalilLit)"/>'
+    + '</svg>';
+  return (name) => (name === 'logo' ? MARK : map[name] || map.store);
 })();
 
 function icon(name) { return ICONS(name); }

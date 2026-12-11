@@ -1,5 +1,5 @@
 /* Service worker: بيخلي دليل يتثبّت كتطبيق ويفتح حتى لو النت فصل أو السيرفر كان نايم */
-const CACHE = 'dalil-shell-v3';
+const CACHE = 'dalil-shell-v4';
 const HOLDING = '/offline.html';
 const NETWORK_TIMEOUT_MS = 6000;
 

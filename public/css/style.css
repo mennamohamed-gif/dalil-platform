@@ -90,15 +90,10 @@ img { max-width: 100%; }
 .topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 0; }
 .brand { display: flex; align-items: center; gap: 12px; }
 .brand-mark {
-  width: 48px; height: 48px; border-radius: 16px;
-  background: conic-gradient(from 210deg, var(--aurora-1), var(--aurora-2), var(--aurora-3), var(--aurora-1));
+  width: 32px; height: 32px; flex: none;
   display: grid; place-items: center;
-  box-shadow: 0 8px 30px rgba(129, 140, 248, 0.45), inset 0 1px 0 rgba(255,255,255,0.35);
-  transform: rotate(-8deg);
-  animation: markSpin 10s ease-in-out infinite;
 }
-@keyframes markSpin { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(6deg) scale(1.04); } }
-.brand-mark svg { width: 26px; height: 26px; color: #0b0a16; }
+.brand-mark svg { width: 32px; height: 32px; display: block; }
 .brand-name { font-size: 27px; font-weight: 900; letter-spacing: -0.5px; }
 .brand-name em { font-style: normal; background: linear-gradient(90deg, var(--aurora-1), var(--aurora-3)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .brand-tag { display: block; font-size: 12px; color: var(--muted); margin-top: -4px; }
